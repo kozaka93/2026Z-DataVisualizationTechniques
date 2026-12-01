@@ -1,0 +1,349 @@
+---
+title: "Wizualizacja i analiza struktur grafowych w R"
+author: "Anna Kozak"
+date: "02-12-2026"
+output:
+  html_document:
+    toc: true
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    highlight: tango
+    code_folding: show
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+# Globalne ustawienia dla wszystkich bloków kodu (chunków) w dokumencie:
+knitr::opts_chunk$set(
+  echo = TRUE,          # Pokazuj kod źródłowy w wygenerowanym raporcie
+  warning = FALSE,      # Ukryj ostrzeżenia (np. o przestarzałych funkcjach)
+  message = FALSE,      # Ukryj komunikaty ładowania bibliotek
+  fig.align = "center", # Wyśrodkuj wszystkie wykresy
+  fig.width = 9,        # Domyślna szerokość wykresu (w calach)
+  fig.height = 6        # Domyślna wysokość wykresu (w calach)
+)
+
+```
+
+# Zadania rozgrzewkowe z `plotly`
+
+## Zadanie 0.1
+Wykorzystaj zbiór danych `mpg` z pakietu `ggplot2`. Stwórz interaktywny wykres rozrzuty, gdzie na osi ox znajduje się pojemność silnika (`displ`), a na osi oy - spalanie w trasie (`hwy`). Pokoloruj punkty według klasy auta (`class`). Po najechaniu na punkt powinno się wyświetlać:
+- marka i model (`manufacturer` oraz `model`),
+- pojemność silnika,
+- spalanie w trasie.
+Zadbaj o czytelność wykresu.
+
+```{r rozg-1}
+
+
+
+
+```
+
+
+## Zadanie 0.2
+Wykorzystaj zbiór danych `diamonds` z pakietu `ggplot2`. Oblicz średnią cenę oraz liczbę diamentów dla każdej kategorii szlifu (`cut`). Wygeneruj interaktywny wykres słupkowy, na osi ox jest szlif (`cut`), a na osi oy średnia cena, posortuj słupki. Etykieta słupka po najechaniu powinna wyświetlać średnią cenę oraz liczbę sztuk diamentów w danej kategorii.
+
+```{r rozg-2}
+
+
+
+
+```
+
+# Wprowadzenie i konfiguracja środowiska
+
+Graf $G = (V, E)$ to struktura matematyczna składająca się ze zbioru **wierzchołków** (ang. *vertices* lub *nodes*, oznaczanych jako $V$) oraz łączących je **krawędzi** (ang. *edges* lub *links*, oznaczanych jako $E$). W analizie danych grafy nazywamy często **sieciami** (ang. *networks*).
+
+## Instalacja i ładowanie pakietów
+
+Poniższy blok kodu służy do instalacji pakietów. Użycie parametru `eval=FALSE` w nagłówku bloku - oznacza to, że R Markdown wyświetli ten kod w raporcie, ale **nie będzie próbował go uruchamiać** przy każdym generowaniu dokumentu (*Knit*).
+
+```{r instalacja, eval=FALSE}
+install.packages(c("igraph", "tidygraph", "ggraph", "ggplot2"))
+
+```
+
+Właściwe ładowanie bibliotek do sesji (parametry `message=FALSE` i `warning=FALSE` są dziedziczone z bloku `setup`, dzięki czemu raport pozostaje czysty):
+
+```{r biblioteki}
+library(igraph)
+library(tidygraph)
+library(ggraph)
+library(ggplot2) 
+
+```
+
+# Reprezentacja i wczytywanie danych grafowych
+
+Dane sieciowe można przechowywać na wiele sposobów - od wyspecjalizowanych formatów przechowujących całą topologię i atrybuty w jednym pliku, po proste pliki tekstowe.
+
+## Formaty dedykowane (GML, GraphML)
+
+Formaty takie jak **GML** (*Graph Modelling Language*) czy **GraphML** przechowują w jednym pliku zarówno strukturę połączeń, jak i metadane wierzchołków oraz krawędzi.
+
+```{r wczytanie-gml}
+# Wczytanie sieci społecznej delfinów z Doubtful Sound (Nowa Zelandia)
+dolphins_graph <- read_graph("data/dolphins.gml", format = "gml")
+dolphins_graph
+
+```
+
+## Dwie osobne tabele (Lista wierzchołków i lista krawędzi)
+
+W praktyce analitycznej (np. przy eksporcie z baz relacyjnych SQL) najczęstsze jest podejście oparte na dwóch plikach CSV:
+
+1.  **Lista krawędzi (*edge list*):** zawiera pary `from` - `to` oraz opcjonalne atrybuty relacji (np. wagę, typ interakcji).
+2.  **Lista wierzchołków (*node list*):** zawiera unikalne identyfikatory węzłów oraz ich cechy opisowe (np. płeć, grupę, rasę).
+
+```{r wczytanie-csv}
+LOTR_edges <- read.csv("data/LOTR-edges.csv")
+LOTR_nodes <- read.csv("data/LOTR-nodes.csv", sep = "\t")
+
+# W R Markdown zamiast funkcji View() (która otwiera okno w RStudio, ale nie działa w HTML)
+# używamy head() lub knitr::kable() do estetycznego wyświetlenia fragmentu tabeli:
+knitr::kable(head(LOTR_edges, 5), caption = "Przykładowe krawędzie w sieci Władcy Pierścieni")
+knitr::kable(head(LOTR_nodes, 5), caption = "Przykładowe wierzchołki w sieci Władcy Pierścieni")
+
+```
+
+## Surowa lista krawędzi (Edge list bez nagłówków)
+
+Najbardziej oszczędna forma zapisu - plik tekstowy zawierający wyłącznie pary połączonych identyfikatorów.
+
+```{r wczytanie-erdos}
+# Zbiór danych: sieć współautorstwa publikacji matematycznych (Liczba Erdősa)
+Erdos_edges <- read.csv("data/ca-Erdos992.csv", sep = " ", header = FALSE)
+head(Erdos_edges)
+
+```
+
+> **Ciekawostka (Liczba Erdősa):** Paul Erdős był jednym z najbardziej płodnych matematyków w historii (napisał ok. 1500 prac z ponad 500 współautorami). Liczba Erdősa określa „odległość grafową” dowolnego naukowca od Paula Erdősa: sam Erdős ma liczbę `0`, jego bezpośredni współautorzy mają liczbę `1`, współautorzy jego współautorów `2` itd.
+
+# Wizualizacja grafów: `igraph` vs `ggraph`
+
+**Złota zasada wizualizacji sieci:** Graf nie ma naturalnego układu współrzędnych $(x, y)$ tak jak wykres rozrzutu. Położenie wierzchołków na płaszczyźnie wyznaczają **algorytmy układu (ang. *layouts*)**, takie jak algorytmy siłowe (*force-directed*, np. Fruchterman-Reingold, Kamada-Kawai, Graphopt), które traktują krawędzie jak sprężyny, a wierzchołki jak odpychające się ładunki elektryczne.
+
+## Podejście klasyczne: pakiet `igraph` {.tabset .tabset-fade}
+
+Pakiet `igraph` to potężny kombajn obliczeniowy (napisany w C/C++). Jego wbudowana funkcja `plot.igraph()` jest bardzo szybka, ale opiera się na bazowej grafice R (*base R graphics*), przez co jej składnia bywa mniej intuicyjna.
+
+### Wersja 1: Układ sferyczny (podstawowy)
+
+```{r igraph-plot-1, fig.cap="Rys. 1: Sieć delfinów w rzucie na sferę (layout_on_sphere)."}
+plot.igraph(
+  dolphins_graph,
+  layout = layout_on_sphere,
+  vertex.size = 12,
+  vertex.color = "lightgreen",
+  vertex.frame.width = 2,
+  vertex.label.color = "black",
+  edge.color = "grey20",
+  edge.lty = 3, 
+  edge.curved = TRUE,
+  main = "Sieć społeczna delfinów – układ sferyczny"
+)
+
+```
+
+### Wersja 2: Układ siłowy Graphopt (rozbudowany)
+
+```{r igraph-plot-2, fig.cap="Rys. 2: Sieć delfinów z wykorzystaniem algorytmu siłowego Graphopt."}
+plot.igraph(
+  dolphins_graph,
+  vertex.size = 14,
+  vertex.color = "lightgreen",
+  vertex.frame.color = "darkgreen",
+  vertex.frame.width = 2,
+  vertex.shape = "rectangle",
+  vertex.size2 = 7,
+  vertex.label.cex = 0.85,
+  vertex.label.color = "black",
+  vertex.label.dist = 0,
+  edge.color = "darkgrey",
+  edge.width = 1.5,
+  edge.lty = 3,
+  edge.curved = TRUE, 
+  layout = layout_with_graphopt, # Inne warte sprawdzenia: layout_with_fr, layout_with_kk
+  margin = 0,
+  rescale = TRUE,
+  asp = 0.6,
+  frame = FALSE,
+  main = "Dolphins community network",
+  sub = "Representing the interaction between individuals from the same group"
+)
+
+```
+
+## Podejście nowoczesne: `tidygraph` + `ggraph`
+
+Pakiet `ggraph` przenosi filozofię **Grammar of Graphics** (znaną z `ggplot2`) do świata sieci. Zamiast przekazywać dziesiątki argumentów do jednej funkcji, budujemy wykres warstwa po warstwie (`geom_edge_*`, `geom_node_*`), mapując atrybuty danych na estetyki (`aes()`).
+
+### Krok 1: Konwersja i podstawowy wykres
+
+```{r tidygraph-basic}
+# Konwersja obiektu igraph na obiekt tidygraph (składający się z dwóch tabel: nodes i edges)
+tg <- tidygraph::as_tbl_graph(dolphins_graph) %>% 
+  tidygraph::activate(nodes)
+
+# Podstawowa wizualizacja w ggraph
+tg %>% 
+  ggraph(layout = "fr") + # 'fr' = algorytm Fruchtermana-Reingolda
+  geom_edge_link(alpha = 0.4) +
+  geom_node_point(size = 3, color = "steelblue") +
+  geom_node_text(aes(label = label), repel = TRUE, size = 3) +
+  theme_graph(base_family = "sans") +
+  labs(title = "Podstawowy graf w pakiecie ggraph")
+
+```
+
+> **Dobra praktyka wizualna:** Kolejność warstw! Najpierw rysujemy krawędzie (`geom_edge_link`), a dopiero potem punkty (`geom_node_point`) i etykiety (`geom_node_text`). Gdybyśmy odwrócili kolejność, linie przecinałyby środek kółek i zasłaniały napisy. Parametr `repel = TRUE` automatycznie odpycha nakładające się etykiety tekstowe.
+
+### Krok 2: Obliczanie stopnia wierzchołka (*Node Degree*)
+
+Aby uzależnić wielkość wierzchołka od jego znaczenia w sieci, musimy obliczyć jego **stopień** (liczbę incydentnych krawędzi). Poniżej pokazano dwie metody: klasyczną (pętla `for`) oraz wektorową (wbudowana funkcja `degree()`).
+
+```{r obliczenie-stopnia}
+# Wyciągnięcie tabel krawędzi i wierzchołków
+edge_list <- tg %>% activate(edges) %>% data.frame()
+node_list <- tg %>% activate(nodes) %>% data.frame()
+
+# Metoda 1: Podejście algorytmiczne (pętla zliczająca wystąpienia)
+node_list$degree <- rep(0, nrow(node_list))
+node_list$id <- node_list$id + 1 # Korekta indeksowania (GML liczy od 0, R od 1)
+
+for(i in 1:nrow(node_list)){
+  node_list$degree[i] <- sum(edge_list$from == node_list$id[i]) +
+    sum(edge_list$to == node_list$id[i])
+}
+
+# Metoda 2 (Wskazówka ekspercka): W praktyce ten sam wynik uzyskacie jedną linią:
+# node_list$degree_fast <- igraph::degree(dolphins_graph)
+
+```
+
+### Krok 3: Mapowanie stopnia wierzchołka na wielkość i kolor
+
+```{r ggraph-advanced, fig.height=7}
+my_graph <- graph_from_data_frame(
+  d = edge_list,
+  vertices = node_list,
+  directed = FALSE
+)
+
+my_graph %>%
+  ggraph(layout = "fr") +
+  geom_edge_link(
+    colour = "grey40",
+    lineend = "round",
+    alpha = 0.45
+  ) +
+  geom_node_point(
+    aes(size = degree, color = degree),
+    alpha = 0.9
+  ) +
+  geom_node_text(
+    aes(label = label),
+    size = 3,
+    repel = TRUE,
+    point.padding = unit(0.3, "lines"),
+    box.padding = unit(0.25, "lines"),
+    colour = "midnightblue",
+    max.overlaps = Inf
+  ) +
+  scale_color_viridis_c(
+    option = "plasma",
+    direction = -1,
+    name = "Stopień"
+  ) +
+  scale_size_continuous(
+    range = c(2.5, 11),
+    name = "Stopień"
+  ) +
+  guides(
+    size = guide_legend(title = "Stopień"),
+    color = guide_legend(title = "Stopień")
+  ) +
+  theme_graph(base_family = "sans", background = "white") +
+  labs(
+    title = "Społeczność delfinów z Doubtful Sound",
+    subtitle = "Wielkość i kolor kropki oznaczają liczbę połączeń (stopień wierzchołka)"
+  )
+
+```
+
+------------------------------------------------------------------------
+
+# Analiza strukturalna: Czy to jest sieć rzeczywista?
+
+Wizualizacja pozwala dostrzec ogólny kształt sieci, ale jej rzetelna ocena wymaga obliczenia miar topologicznych. Sieci rzeczywiste (społeczne, biologiczne, internetowe) różnią się od sieci całkowicie losowych (grafów Erdősa–Rényiego) trzema kluczowymi cechami:
+
+1.  **Bezskalowość (ang. *Scale-free*):** Rozkład stopni wierzchołków jest silnie prawostronnie skośny (posiada tzw. **gruby ogon**, zgodny z rozkładem potęgowym $P(k) \sim k^{-\gamma}$). Większość węzłów ma mało połączeń, ale istnieje kilka „hubów” o ogromnej liczbie sąsiadów.
+2.  **Wysoki współczynnik gronowania (ang. *Clustering Coefficient* / *Transitivity*):** „Przyjaciele moich przyjaciół są też moimi przyjaciółmi” – w sieci tworzy się wiele domkniętych trójkątów. Przyjmuje wartości z przedziału $[0, 1]$.
+3.  **Efekt małego świata (ang. *Small-world*):** Niska **średnica grafu** (*diameter*, czyli najdłuższa z najkrótszych ścieżek między dowolną parą wierzchołków) oraz krótka średnia ścieżka mimo dużej liczby węzłów.
+
+## Weryfikacja hipotezy dla sieci delfinów
+
+```{r analiza-sieci, fig.height=4.5}
+ggplot(node_list, aes(x = degree)) +         
+  geom_histogram(bins = 10, fill = "#2c3e50", color = "white", alpha = 0.85) +         
+  labs(
+    title = "Rozkład stopni wierzchołków w sieci delfinów",
+    x = "Stopień wierzchołka (liczba połączeń)",
+    y = "Liczba delfinów"
+  ) +         
+  theme_minimal()
+
+```
+
+```{r metryki-grafu}
+wsp_gronowania <- round(transitivity(my_graph), 3)
+srednica <- diameter(my_graph, directed = FALSE, weights = NULL)
+srednia_sciezka <- round(mean_distance(my_graph, directed = FALSE), 2)
+
+```
+
+-   **Współczynnik gronowania (*Clustering coefficient*):** **`r wsp_gronowania`** (w pełni losowy graf o tej samej liczbie węzłów i krawędzi miałby ten współczynnik na poziomie ok. `0.08`, więc wartość `r wsp_gronowania` jest wyraźnie podwyższona).
+-   **Średnica grafu (*Diameter*):** **`r srednica`** (tyle maksymalnie „kroków” dzieli dwa najbardziej oddalone od siebie delfiny).
+-   **Średnia długość ścieżki:** **`r srednia_sciezka`**.
+
+**Wnioski z analizy:** Rozkład stopni wierzchołków na histogramie nie wykazuje klasycznego „grubego ogona” (ze względu na małą liczebność populacji $N = 62$ trudno o gigantyczne huby), a średnica wynosząca `r srednica` jest dość duża jak na tak małą sieć (wynika to z podziału stada na dwie wyraźne podgrupy połączone wąskim „mostem”). Mimo to wysoki współczynnik gronowania (`r wsp_gronowania`) potwierdza, że nie jest to sieć losowa, lecz struktura wykazująca lokalne klastry społeczne.
+
+
+
+# Podsumowanie: Kiedy używać `igraph`, a kiedy `ggraph`?
+
+| Cecha / Kryterium | Pakiet `igraph` | Pakiet `ggraph` (+ `tidygraph`) |
+|------------------------|------------------------|------------------------|
+| **Główne przeznaczenie** | Obliczenia, algorytmy grafowe, analiza miar | Zaawansowana, publikacyjna wizualizacja |
+| **Paradygmat składni** | Bazowa grafika R (`plot()`) | Gramatyka grafiki (`ggplot2`) |
+| **Szybkość renderowania** | Bardzo wysoka (dobra do szybkiej eksploracji) | Niższa przy bardzo dużych grafach |
+| **Kontrola estetyki** | Trudniejsza (dziesiątki argumentów w jednej funkcji) | Pełna (warstwy, skale kolorów, motywy, etykiety `repel`) |
+| **Integracja z `tidyverse`** | Brak (wymaga konwersji) | Natywna (współpracuje z `dplyr` i `%>%`) |
+
+
+# Zadanie 1 (Klub Karate Zacharego)
+
+Analogicznie do analizy zbioru `dolphins`, wczytajcie klasyczny zbiór danych **Zachary's Karate Club** (`data/karate.gml`). Przedstawia on relacje towarzyskie między 34 członkami uniwersyteckiego klubu karate w latach 70. XX wieku (w trakcie badania doszło do konfliktu między instruktorem a prezesem, co doprowadziło do rozłamu klubu na dwie grupy).
+
+**Polecenia do wykonania:**
+
+1.  Stwórz czytelną wizualizację sieci w pakiecie `ggraph` (dobierz odpowiedni układ, uzależnij
+rozmiar wierzchołków od ich stopnia oraz zadbaj o czytelność etykiet).
+2.  Wygenerujcie histogram rozkładu stopni wierzchołków.
+3.  Oblicz współczynnik gronowania oraz średnicę grafu i na tej podstawie oceń, czy badana sieć ma cechy sieci rzeczywistej.
+
+```{r zadanie-2, eval=FALSE}
+# wczytanie danych startowych
+karate <- read_graph("data/karate.gml", format = "gml")
+
+
+
+
+
+```
