@@ -156,7 +156,7 @@ Techniki wizualizacji danych składają się z:
   <tr>
     <td>2</td>
     <td>lab</td>
-    <td>R: grafy, RMarkdown: generowanie raportów z analizą danych</td>
+    <td><a href="https://github.com/kozaka93/2026Z-DataVisualizationTechniques/tree/main/labs/lab09">R: grafy, RMarkdown: generowanie raportów z analizą danych</a></td>
     <td>PD3 (6p)</td>
   </tr>
   <tr>
