@@ -150,7 +150,7 @@ Techniki wizualizacji danych składają się z:
     <td rowspan="2">9</td>
     <td>2</td>
     <td>wykład</td>
-    <td>Wizualizacja grafów, wizualizacja tekstu</td>
+    <td><a href="https://github.com/kozaka93/2026Z-DataVisualizationTechniques/blob/main/lectures/L05-graphs.pdf">Wizualizacja grafów,</a> <a href="https://github.com/kozaka93/2026Z-DataVisualizationTechniques/blob/main/lectures/L05-text.R">wizualizacja tekstu</a></td>
     <td></td>
   </tr>
   <tr>
@@ -164,13 +164,13 @@ Techniki wizualizacji danych składają się z:
     <td rowspan="2">10</td>
     <td>2</td>
     <td>projekt</td>
-    <td>P2: pomysł, źródło danych</td>
+    <td><i>P2: pomysł, źródło danych</i></td>
     <td>P2 (1p)</td>
   </tr>
   <tr>
     <td>2</td>
     <td>lab</td>
-    <td>R: Shiny 1</td>
+    <td><a href="https://github.com/kozaka93/2026Z-DataVisualizationTechniques/tree/main/labs/lab10">R: Shiny 1</a></td>
     <td></td>
   </tr>
   <tr>
